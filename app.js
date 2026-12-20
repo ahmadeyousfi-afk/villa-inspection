@@ -19,7 +19,27 @@
   };
   const DEVICES = ['كاميرا حرارية', 'فاحص أفياش', 'ميزان ليزر', 'جهاز قياس الرطوبة'];
   const DECISIONS = ['مقبولة', 'مقبولة بعد إصلاح الملاحظات', 'غير مقبولة ويُعاد الكشف'];
-  const SELF = ['inspector', 'role', 'iphone', 'license', 'city', 'devices', 'otherDevices']; // تُحفظ للتقرير التالي
+  const SELF = ['inspector', 'role', 'iphone', 'license', 'city', 'devices']; // تُحفظ للتقرير التالي
+
+  // خيارات يضيفها الفاحص بنفسه، وتبقى على جهازه لكل التقارير
+  const OWN = { devices: { base: DEVICES, max: 40, add: 'جهاز آخر', hint: 'اكتب اسم الجهاز' }, decision: { base: DECISIONS, max: 60, add: 'قرار آخر', hint: 'اكتب نص القرار' } };
+  let own = { devices: [], decision: [] };
+  const options = k => [...new Set([...OWN[k].base, ...own[k], ...[rep.v[k]].flat().filter(Boolean)])];
+  const saveOwn = () => db.put('kv', 'own', { devices: [...own.devices], decision: [...own.decision] }).catch(() => warn('تعذر حفظ الخيار على هذا الجهاز، لكنه باقٍ في هذا التقرير.'));
+  const select = (k, t, on) => { if (k === 'decision') rep.v.decision = on ? t : rep.v.decision === t ? '' : rep.v.decision; else { const d = new Set(rep.v.devices); on ? d.add(t) : d.delete(t); rep.v.devices = options('devices').filter(x => d.has(x)); } };
+  const addOwn = (k, text) => {
+    const t = text.replace(/\s+/g, ' ').trim().slice(0, OWN[k].max); if (!t) return false;
+    if (!OWN[k].base.includes(t) && !own[k].includes(t)) { own[k].push(t); saveOwn(); }
+    if (k === 'decision') rep.v.decision = t; else if (!rep.v.devices.includes(t)) rep.v.devices = [...rep.v.devices, t];
+    touch(); return true;
+  };
+  // ما كُتب ولم يُضغط له «إضافة» لا يضيع عند الانتقال أو الإصدار
+  const commitOwn = () => { if (rep) for (const k in OWN) { const i = document.getElementById('own-' + k); if (i && addOwn(k, i.value)) i.value = ''; } };
+  const adopt = r => { // تقارير قديمة كُتبت فيها الأجهزة الأخرى نصًا واحدًا
+    for (const t of (r.v.otherDevices || '').split(/[،,]/).map(x => x.trim()).filter(Boolean)) if (!r.v.devices.includes(t)) r.v.devices.push(t);
+    r.v.otherDevices = ''; return r;
+  };
+  const picker = k => { const o = OWN[k], multi = k === 'devices'; return `<div class="chips" ${multi ? '' : 'role="radiogroup"'}>${options(k).map(t => { const l = `<label><input type="${multi ? 'checkbox' : 'radio'}" name="${k}" ${multi ? `data-dev="${esc(t)}"` : `data-k="decision" value="${esc(t)}"`} ${(multi ? rep.v.devices.includes(t) : rep.v.decision === t) ? 'checked' : ''}>${esc(t)}</label>`; return o.base.includes(t) ? l : `<span class="own">${l}<button type="button" data-rmown="${k}" data-t="${esc(t)}" aria-label="حذف ${esc(t)}">حذف</button></span>`; }).join('')}</div><label class="lab" for="own-${k}" style="margin-top:12px">${o.add}</label><div class="add"><input id="own-${k}" data-own="${k}" maxlength="${o.max}" placeholder="${o.hint}" autocomplete="off" enterkeyhint="done"><button type="button" data-addown="${k}">إضافة</button></div>`; };
 
   // ---------- التخزين على الجهاز ----------
   let idb = null; const mem = { reports: new Map(), photos: new Map(), kv: new Map() };
@@ -86,7 +106,7 @@
   const radio = (name, vals, cur, cls = '') => `<div class="chips ${cls}" role="radiogroup">${vals.map(([v, t, c = '']) => `<label class="${c}"><input type="radio" name="${name}" data-k="${name}" value="${esc(v)}" ${v === cur ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div>`;
   const items = () => rep.sections.flatMap(s => s.items);
   const name = r => r.v.villa ? `فيلا \u2068${r.v.villa}\u2069` : 'فيلا دون رقم';
-  let undo = null, tt = 0;
+  let undo = null, tt = 0, keepToast = false;
   const toast = (t, fn) => { undo = fn; $('#toast span').textContent = t; $('#toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => { $('#toast').hidden = true; }, 7000); };
   $('#toast button').onclick = () => { $('#toast').hidden = true; undo?.(); };
   const ask = (h, p) => new Promise(ok => { const d = $('#ask'); $('#ask-h').textContent = h; $('#ask-p').textContent = p; d.returnValue = ''; $('#ask-yes').onclick = () => d.close('y'); $('#ask-no').onclick = () => d.close(''); d.onclose = () => ok(d.returnValue === 'y'); d.showModal(); });
@@ -102,7 +122,7 @@
       const v = rep.v, tel = 'type="tel" inputmode="tel" dir="ltr"';
       return `<fieldset><legend>العقار</legend><div class="grid">${field('villa', 'رقم الفيلا', v.villa, { attr: 'dir="auto" maxlength="20"' })}${field('model', 'نموذج الفيلا', v.model, { attr: 'dir="auto" maxlength="30"' })}${field('project', 'المشروع أو الحي', v.project, { attr: 'maxlength="60"' })}${field('city', 'المدينة', v.city, { attr: 'maxlength="40"' })}${field('area', 'المساحة', v.area, { attr: 'maxlength="30" placeholder="مثال: 300 م²"' })}${field('plot', 'رقم القطعة', v.plot, { attr: 'dir="auto" maxlength="30"' })}${field('floors', 'عدد الأدوار', v.floors, { attr: 'maxlength="30"' })}${field('age', 'عمر المبنى', v.age, { attr: 'maxlength="30"' })}</div></fieldset>
       <fieldset><legend>العميل</legend><div class="grid">${field('client', 'اسم العميل', v.client, { cls: 'all', attr: 'maxlength="70"' })}${field('phone', 'جوال العميل (اختياري)', v.phone, { cls: 'all', attr: tel })}</div></fieldset>
-      <fieldset><legend>الفحص</legend><div class="grid">${field('date', 'تاريخ الفحص', v.date, { attr: 'type="date"' })}${field('number', 'رقم التقرير (اختياري)', v.number, { attr: 'dir="ltr" maxlength="30"' })}<div class="all"><span class="lab">أجهزة الفحص المستخدمة</span><div class="chips">${DEVICES.map(d => `<label><input type="checkbox" data-dev="${d}" ${v.devices.includes(d) ? 'checked' : ''}>${d}</label>`).join('')}</div></div>${field('otherDevices', 'أجهزة أخرى', v.otherDevices, { cls: 'all', attr: 'maxlength="80"' })}</div></fieldset>
+      <fieldset><legend>الفحص</legend><div class="grid">${field('date', 'تاريخ الفحص', v.date, { attr: 'type="date"' })}${field('number', 'رقم التقرير (اختياري)', v.number, { attr: 'dir="ltr" maxlength="30"' })}<div class="all"><span class="lab">أجهزة الفحص المستخدمة</span>${picker('devices')}</div></div></fieldset>
       <fieldset><legend>الفاحص</legend><p class="hint" style="margin-bottom:10px">تُحفظ هذه الخانات للتقرير التالي.</p><div class="grid">${field('inspector', 'اسم الفاحص', v.inspector, { cls: 'all', attr: 'maxlength="70"' })}${field('role', 'الصفة', v.role, { attr: 'maxlength="50"' })}${field('license', 'رقم الاعتماد', v.license, { attr: 'dir="ltr" maxlength="40"' })}${field('iphone', 'رقم التواصل', v.iphone, { cls: 'all', attr: tel })}<div class="all"><span class="lab">التوقيع أو الختم (اختياري)</span><div class="stamp">${rep.stamp ? `<img data-ph="${rep.stamp}" alt="التوقيع أو الختم"><button type="button" id="stamp-x">إزالة</button>` : '<button type="button" id="stamp">إضافة صورة</button>'}</div></div></div></fieldset>
       <div class="foot"><div class="wrap"><button class="main" type="button" data-go="notes">التالي: الملاحظات</button></div></div>`;
     },
@@ -123,7 +143,7 @@
       ${field('place', 'المكان', n.place, { attr: 'maxlength="60" placeholder="مثال: الدور الأول، غرفة النوم 2"' })}
       ${field('obs', 'الرصد: ماذا رأيت؟', n.obs, { tag: 'textarea', attr: 'maxlength="500"' })}
       ${field('a', 'الإجراء المطلوب', n.a, { tag: 'textarea', attr: 'maxlength="350"' })}
-      <div class="grid">${field('tool', 'جهاز القياس', n.tool, { attr: 'maxlength="40" list="devs"' })}${field('reading', 'القراءة', n.reading, { attr: 'maxlength="80"' })}</div><datalist id="devs">${DEVICES.map(d => `<option value="${d}">`).join('')}</datalist>
+      <div class="grid">${field('tool', 'جهاز القياس', n.tool, { attr: 'maxlength="40" list="devs"' })}${field('reading', 'القراءة', n.reading, { attr: 'maxlength="80"' })}</div><datalist id="devs">${options('devices').map(d => `<option value="${esc(d)}">`).join('')}</datalist>
       <div><button type="button" id="rmnote" class="link del">حذف الملاحظة</button></div></div>
       <div class="foot"><div class="wrap"><button class="main" type="button" data-go="notes">تم</button><button type="button" id="another">ملاحظة أخرى</button></div></div>`;
     },
@@ -133,7 +153,7 @@
       all.filter(n => !n.t.trim()).forEach(n => miss.push(`<li><a href="#note" data-note="${n.id}">ملاحظة دون عنوان</a></li>`));
       const np = all.reduce((a, n) => a + n.photos.length, 0);
       return `${miss.length ? `<div class="miss"><b>ينقص التقرير</b><ul>${miss.join('')}</ul><p class="hint">يمكنك الإصدار الآن، وتُترك الخانات الناقصة خارج التقرير.</p></div>` : ''}
-      <div class="stack"><div><span class="sech">قرار الفاحص</span><div style="height:10px"></div>${radio('decision', DECISIONS.map(x => [x, x]), v.decision)}</div>
+      <div class="stack"><div><span class="sech">قرار الفاحص</span><div style="height:10px"></div>${picker('decision')}</div>
       <div><span class="lab">نوع النسخة</span>${radio('status', [['النسخة النهائية', 'النسخة النهائية'], ['مسودة', 'مسودة']], v.status)}</div>
       ${field('summary', 'رأي الفاحص أو ملاحظة عامة (اختياري)', v.summary, { tag: 'textarea', attr: 'maxlength="700"' })}</div>
       <div style="margin-top:26px"><button id="make" class="main make" type="button" ${busy ? 'disabled' : ''}>إصدار التقرير PDF</button><p class="hint" style="margin-top:8px">${all.length ? plural(all.length) : 'دون ملاحظات'}، وعدد الصور ${np}.</p><div id="out" aria-live="polite">${resultHtml()}</div></div>`;
@@ -157,7 +177,7 @@
   };
   const go = h => { if (location.hash === '#' + h) draw(); else location.hash = h; };
   const sessionStorageSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* غير متاح */ } };
-  addEventListener('hashchange', () => { flush(); sessionStorageSet('note', note && location.hash === '#note' ? note.id : ''); draw(); });
+  addEventListener('hashchange', () => { commitOwn(); flush(); if (!keepToast) $('#toast').hidden = true; keepToast = false; sessionStorageSet('note', note && location.hash === '#note' ? note.id : ''); draw(); });
   $('#back').onclick = () => go(shown === 'note' ? 'notes' : 'home');
   const openNote = id => { note = items().find(n => n.id === id) || null; go('note'); };
   const addNote = s => { note = { id: uid(), t: '', p: 'm', place: '', obs: '', a: '', tool: '', reading: '', photos: [] }; s.items.push(note); touch(); go('note'); };
@@ -168,18 +188,19 @@
   app.addEventListener('input', e => {
     const t = e.target, k = t.dataset.k;
     if (t.dataset.d) note.photos.find(p => p.id === t.dataset.d).d = t.value;
-    else if (t.dataset.dev) { const d = new Set(rep.v.devices); t.checked ? d.add(t.dataset.dev) : d.delete(t.dataset.dev); rep.v.devices = DEVICES.filter(x => d.has(x)); }
+    else if (t.dataset.dev) select('devices', t.dataset.dev, t.checked);
     else if (k) { (shown === 'note' ? note : rep.v)[k] = t.value; if (k === 'villa') $('#title').textContent = name(rep); }
     else return;
     const had = result; touch(); if (had && shown === 'issue') $('#out').innerHTML = '';
   });
+  app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.own && !e.isComposing) { e.preventDefault(); app.querySelector(`[data-addown="${e.target.dataset.own}"]`).click(); } });
   app.addEventListener('click', async e => {
     const b = e.target.closest('button,a'); if (!b) return; const d = b.dataset;
     if (b.id === 'new') {
       const me = await db.get('kv', 'me') || {};
       rep = { id: uid(), created: Date.now(), updated: Date.now(), stamp: me.stamp || '', v: { villa: '', model: '', project: '', city: '', area: '', plot: '', floors: '', age: '', client: '', phone: '', date: today(), number: '', devices: [], otherDevices: '', inspector: '', role: 'فاحص مباني سكنية', license: '', iphone: '', decision: '', status: 'النسخة النهائية', summary: '' }, sections: Object.keys(SECTIONS).map(n => ({ id: uid(), name: n, items: [] })) };
-      SELF.forEach(k => { if (me[k]) rep.v[k] = me[k]; }); sessionStorageSet('open', rep.id); touch(); navigator.storage?.persist?.().catch(() => {}); go('info');
-    } else if (d.open) { rep = await db.get('reports', d.open); result = null; sessionStorageSet('open', d.open); go(rep.v.villa ? 'notes' : 'info'); }
+      SELF.forEach(k => { if (me[k]) rep.v[k] = me[k]; }); if (me.otherDevices) { rep.v.otherDevices = me.otherDevices; adopt(rep); } sessionStorageSet('open', rep.id); touch(); navigator.storage?.persist?.().catch(() => {}); go('info');
+    } else if (d.open) { rep = adopt(await db.get('reports', d.open)); result = null; sessionStorageSet('open', d.open); go(rep.v.villa ? 'notes' : 'info'); }
     else if (d.kill) { const r = await db.get('reports', d.kill); if (await ask(`حذف تقرير ${name(r)}؟`, 'تُحذف بياناته وصوره من هذا الجهاز، ولا يمكن استرجاعها.')) { await db.del('reports', d.kill); await sweep(); draw(true); } }
     else if (d.focus) { e.preventDefault(); location.hash = 'info'; setTimeout(() => document.getElementById(d.focus)?.focus(), 120); }
     else if (d.note) { e.preventDefault(); openNote(d.note); }
@@ -192,10 +213,16 @@
     else if (b.id === 'p-cam' || b.id === 'p-gal') { const n = note; pick(b.id === 'p-cam' ? '#cam' : '#gal', p => n.photos.push(p)); }
     else if (b.id === 'stamp') { const r = rep; pick('#gal', p => { r.stamp = p.id; }); }
     else if (b.id === 'stamp-x') { rep.stamp = ''; touch(); draw(true); }
+    else if (d.addown) { const i = document.getElementById('own-' + d.addown); if (addOwn(d.addown, i.value)) { await draw(true); document.getElementById('own-' + d.addown)?.focus({ preventScroll: true }); } else i.focus(); }
+    else if (d.rmown) {
+      const k = d.rmown, t = d.t, r = rep, i = own[k].indexOf(t), was = k === 'decision' ? rep.v.decision === t : rep.v.devices.includes(t);
+      if (i >= 0) { own[k].splice(i, 1); saveOwn(); } select(k, t, false); touch(); draw(true);
+      toast(`حُذف «${t}»`, () => { if (i >= 0) { own[k].splice(i, 0, t); saveOwn(); } if (rep === r) { if (was) { if (k === 'decision') rep.v.decision = t; else rep.v.devices.push(t); touch(); } draw(true); } });
+    }
     else if (d.mark) mark(note.photos.find(p => p.id === d.mark));
     else if (d.first) { const i = note.photos.findIndex(p => p.id === d.first); note.photos.unshift(...note.photos.splice(i, 1)); touch(); draw(true); }
     else if (d.rmph) { const n = note, i = n.photos.findIndex(p => p.id === d.rmph), [p] = n.photos.splice(i, 1); touch(); draw(true); toast('حُذفت الصورة', () => { n.photos.splice(i, 0, p); touch(); draw(true); }); }
-    else if (b.id === 'rmnote') { const n = note, r = rep, s = rep.sections.find(x => x.items.includes(n)), i = s.items.indexOf(n); s.items.splice(i, 1); note = null; touch(); go('notes'); toast('حُذفت الملاحظة', () => { if (rep !== r) return; s.items.splice(i, 0, n); touch(); draw(true); }); }
+    else if (b.id === 'rmnote') { const n = note, r = rep, s = rep.sections.find(x => x.items.includes(n)), i = s.items.indexOf(n); s.items.splice(i, 1); note = null; touch(); keepToast = true; go('notes'); toast('حُذفت الملاحظة', () => { if (rep !== r) return; s.items.splice(i, 0, n); touch(); draw(true); }); }
     else if (b.id === 'make') make();
     else if (b.id === 'save') save();
     else if (b.id === 'share') navigator.share({ files: [new File([result.blob], result.name, { type: 'application/pdf' })], title: result.name }).catch(x => { if (x.name !== 'AbortError') $('#save-msg').textContent = 'تعذرت المشاركة من هذا المتصفح. احفظ الملف ثم أرسله.'; });
@@ -214,7 +241,7 @@
 
   // ---------- إصدار التقرير ----------
   const make = async () => {
-    if (busy) return; busy = true; tidy(); await flush(); const btn = $('#make'), out = $('#out'), r = JSON.parse(JSON.stringify(rep)); btn.disabled = true; btn.textContent = 'جارٍ إعداد التقرير…'; out.innerHTML = '<progress id="pg" max="1" value="0"></progress>';
+    if (busy) return; busy = true; const typed = $('#own-decision')?.value.trim(); commitOwn(); if (typed) await draw(true); tidy(); await flush(); const btn = $('#make'), out = $('#out'), r = JSON.parse(JSON.stringify(rep)); btn.disabled = true; btn.textContent = 'جارٍ إعداد التقرير…'; out.innerHTML = '<progress id="pg" max="1" value="0"></progress>';
     try { const res = await buildReport(r, id => db.get('photos', id), (a, b) => { const p = $('#pg'); if (p) { p.max = b; p.value = a; } }); if (rep?.id === r.id) result = res; if ($('#out')) $('#out').innerHTML = resultHtml(); $('.done')?.scrollIntoView({ block: 'center' }); }
     catch (e) { console.error(e); if ($('#out')) $('#out').innerHTML = `<p class="err">تعذر إعداد التقرير. ${navigator.onLine ? 'بياناتك محفوظة؛ أعد تحميل الصفحة ثم حاول مرة أخرى.' : 'الجهاز غير متصل بالإنترنت، وبياناتك محفوظة. حاول عند عودة الاتصال.'}<br><small dir="ltr">${esc(e?.message)}</small></p>`; }
     busy = false; if ($('#make')) { $('#make').disabled = false; $('#make').textContent = 'إصدار التقرير PDF'; }
@@ -233,7 +260,8 @@
   (async () => {
     try { idb = await openDb(); } catch { warn('هذا المتصفح لا يسمح بحفظ المسودة. أكمل التقرير وأصدره قبل إغلاق الصفحة.'); }
     let last = '', ln = ''; try { last = sessionStorage.getItem('open'); ln = sessionStorage.getItem('note'); } catch { /* غير متاح */ }
-    if (last) { rep = await db.get('reports', last) || null; if (rep && ln) note = items().find(n => n.id === ln) || null; }
+    try { const o = await db.get('kv', 'own'); if (o) own = { devices: o.devices || [], decision: o.decision || [] }; } catch { /* تبقى الخيارات الأساسية */ }
+    if (last) { rep = await db.get('reports', last) || null; if (rep) adopt(rep); if (rep && ln) note = items().find(n => n.id === ln) || null; }
     else await sweep().catch(() => {});
     await draw(); buildReport.load().catch(() => {});
     if (!inClaude && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
