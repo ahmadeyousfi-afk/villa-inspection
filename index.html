@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>تقرير فحص الفلل</title>
+<meta name="claude:search" content="نموذج عربي يعبئه فاحص الفلل من الجوال: بيانات العقار والعميل والفاحص، ثم ملاحظات لكل قسم مع صورها وتحديد موضع العيب، ويخرج منه تقرير PDF بمقاس A4. تُحفظ المسودات على الجهاز. ترويسة داكنة بلمسة رملية.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141414">
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/icon.png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <button id="back" class="ghost" type="button" hidden>رجوع</button>
+    <h1 id="title">تقرير فحص الفلل</h1>
+    <span id="saved" role="status"></span>
+  </div>
+  <nav id="tabs" class="wrap" aria-label="خطوات التقرير" hidden>
+    <a href="#info" data-tab="info">البيانات</a><a href="#notes" data-tab="notes">الملاحظات</a><a href="#issue" data-tab="issue">إصدار التقرير</a>
+  </nav>
+</header>
+<p id="warn" class="wrap warn" role="alert" hidden></p>
+<main id="app" class="wrap"><p class="wait">جارٍ فتح النموذج…</p></main>
+
+<input id="cam" type="file" accept="image/*" capture="environment" hidden>
+<input id="gal" type="file" accept="image/*" multiple hidden>
+
+<dialog id="marker" aria-labelledby="mk-h">
+  <h2 id="mk-h">موضع العيب</h2>
+  <p>اسحب إصبعك على الصورة لرسم إطار حول العيب.</p>
+  <div id="stage"><img id="mk-img" alt="" draggable="false"><i id="mk-box" hidden></i></div>
+  <div class="acts"><button id="mk-ok" class="main" type="button">تم</button><button id="mk-clear" type="button">إزالة الإطار</button></div>
+</dialog>
+<dialog id="ask" aria-labelledby="ask-h">
+  <h2 id="ask-h"></h2><p id="ask-p"></p>
+  <div class="acts"><button id="ask-yes" class="danger" type="button">حذف</button><button id="ask-no" type="button">إلغاء</button></div>
+</dialog>
+<div id="toast" role="status" hidden><span></span><button type="button">تراجع</button></div>
+
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="vendor/bidi.min.js"></script>
+<script src="vendor/hb.js"></script>
+<script src="vendor/hbjs.js"></script>
+<script src="report.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
