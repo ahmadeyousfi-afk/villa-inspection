@@ -297,7 +297,7 @@ window.buildReport = (() => {
     const kw = (CW - 12) / 2;
     const kv = a => a.filter(x => clean(x[1])).map(([k, x, base]) => { const o = para(x, 'B', 10.5, kw - 32, { base: base || dirOf(x) }); return { k, o, h: Math.max(o.h, 5.6) + 2.2 }; });
     const shots = nPhotos === 1 ? 'صورة واحدة من الموقع' : nPhotos === 2 ? 'صورتان من الموقع' : nPhotos ? `${nPhotos} ${nPhotos <= 10 ? 'صور' : 'صورة'} من الموقع` : '';
-    const KA = kv([['اسم العميل', v.client], ['جوال العميل', v.phone, 'ltr'], ['رقم الفيلا', v.villa], ['رقم القطعة', v.plot], ['نموذج الفيلا', v.model], ['المساحة', v.area], ['عدد الأدوار', v.floors], ['عمر المبنى', v.age], ['المشروع أو الحي', v.project], ['المدينة', v.city]]);
+    const KA = kv([['اسم العميل', v.client], ['جوال العميل', v.phone, 'ltr'], ['رقم الفيلا', v.villa], ['المشروع أو الحي', v.project], ['المدينة', v.city]]);
     const KB = kv([['الاسم', v.inspector], ['الصفة', v.role], ['رقم الاعتماد', v.license, 'ltr'], ['رقم التواصل', v.iphone, 'ltr'], ['تاريخ الفحص', dateText(v.date)], ['رقم التقرير', v.number, 'ltr'], ['أجهزة الفحص', [...(v.devices || []), v.otherDevices].filter(Boolean).join('، ')], ['التوثيق', shots]]);
     put(11 + Math.max(sum(KA, x => x.h), sum(KB, x => x.h)), (p, y0) => [[KA, 'العميل والعقار', R], [KB, 'الفاحص والفحص', M + kw]].forEach(([a, t, xr]) => {
       if (!a.length) return; write(p, t, 'D', 15, xr, y0 + 6); let q = y0 + 11;

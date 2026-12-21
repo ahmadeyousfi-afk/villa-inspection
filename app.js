@@ -6,6 +6,9 @@
   const PRI = { h: 'عالية', m: 'متوسطة', l: 'عادية' }, { plural, dateText } = buildReport;
   const inClaude = typeof window.claude?.use === 'function';
   const downloads = inClaude ? window.claude.use('downloads').catch(() => null) : null;
+  // متاح داخل رابط Claude فقط: الرابط العام لا يملك وصولًا إلى نموذج ذكاء اصطناعي
+  let ai = null, aiImages = false, aiBusy = null;
+  if (inClaude) window.claude.use('sample').then(async s => { if (!s) return; try { aiImages = !!(await s.limits())?.images; } catch { aiImages = false; } ai = s; if (shown === 'note') draw(true); }).catch(() => {});
 
   // أقسام التقرير، ولكل قسم ملاحظات جاهزة: العنوان، الإجراء، الأولوية
   const SECTIONS = {
@@ -60,9 +63,10 @@
   const guess = t => { const w = words(t); return HINTS.find(([, ks]) => w.some(x => ks.some(k => hit(x, k))))?.[0] || ''; };
   const POOL = Object.entries(SECTIONS).flatMap(([s, a]) => a.map(([t, act, p]) => ({ t, s, a: act, p })));
   const pool = () => [...own.defects.map(x => ({ ...x, own: true })), ...POOL];
+  const STOP = new Set(['غير', 'عند', 'على', 'الى', 'الي', 'مع', 'بعد', 'قبل', 'تحت', 'فوق', 'داخل', 'خارج', 'كامل', 'جميع', 'يوجد', 'فيه', 'فيها', 'هذا', 'هذه']);
   let sugs = [];
   const suggest = n => {
-    const t = n.t.trim(), s = secName(n), all = pool(), q = words(t).map(w => w[1]).filter(w => w.length > 1);
+    const t = n.t.trim(), s = secName(n), all = pool(), q = words(t).map(w => w[1]).filter(w => w.length > 2 && !STOP.has(w));
     if (all.some(x => x.t === t)) return [];
     if (!q.length) return s ? all.filter(x => x.s === s).slice(0, 12) : [...own.defects.slice(0, 4).map(x => ({ ...x, own: true })), ...Object.keys(SECTIONS).map(k => POOL.find(x => x.s === k))];
     return all.map(x => { const w = words(x.t); return [x, q.filter(k => w.some(f => hit(f, k))).length]; }).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]);
@@ -71,6 +75,50 @@
   const pills = (k, opts, curr) => `<div class="chips" role="group">${opts.map(t => { const b = `<button type="button" class="pill" data-pill="${k}" data-v="${esc(t)}" aria-pressed="${t === curr}">${esc(t)}</button>`; const mine = OWN[k] && own[k].includes(t) && !(k === 'section' && rep.sections.some(s => s.name === t && s.items.length)); return mine ? `<span class="own">${b}<button type="button" data-rmown="${k}" data-t="${esc(t)}" aria-label="حذف ${esc(t)}">حذف</button></span>` : b; }).join('')}</div>`;
   const secHtml = () => pills('section', options('section'), secName(note));
   const remember = n => { const t = n.t.trim(); if (!t || POOL.some(x => x.t === t)) return; own.defects = [{ t, s: secName(n), a: n.a.trim(), p: n.p }, ...own.defects.filter(x => x.t !== t)].slice(0, 60); saveOwn(); };
+  const aiPrompt = (n, count) => `أنت فاحص مباني سكنية في السعودية، تكتب ملاحظة واحدة في تقرير فحص فيلا بالعربية الفصحى المهنية الموجزة.
+${count ? `أمامك ${count === 1 ? 'صورة واحدة' : count + ' صور'} لعيب واحد التقطها الفاحص في الموقع، بالترتيب.` : 'لا توجد صور لهذا العيب؛ اعتمد على كلام الفاحص وحده.'}
+ما كتبه الفاحص بسرعة، وقد يكون عاميًا أو ناقصًا: «${n.t.trim() || 'لم يكتب شيئًا'}»
+${[['القسم الحالي', secName(n)], ['المكان', placeOf(n)], ['الأولوية الحالية', PRI[n.p]], ['الإجراء الذي كتبه', n.a.trim()], ['الرصد الذي كتبه', n.obs.trim()], ['قراءة الجهاز', [n.tool, n.reading].filter(x => x?.trim()).join(': ')]].filter(x => x[1]).map(([k, v]) => `${k}: ${v}`).join('\n')}
+الأقسام المتاحة: ${options('section').join('، ')}
+
+القواعد:
+- اعتمد على ما يظهر في الصور وما قاله الفاحص فقط. لا تخترع قياسات ولا أسبابًا خفية؛ إن ذكرت سببًا محتملًا فقل «يُحتمل» أو «يلزم التحقق».
+- إن عارضت الصورة كلام الفاحص فقدّم كلام الفاحص واذكر الفرق في note.
+- لا تذكر اسم أي شخص ولا رقمًا لا يظهر.
+
+أعد JSON فقط بهذه الحقول:
+{"t": "عنوان العيب في 2 إلى 7 كلمات، مثل: تشققات في لياسة الجدار",
+ "s": "القسم، منسوخًا حرفيًا من الأقسام المتاحة",
+ "p": "h إذا مسّ السلامة أو تسرّب الماء أو سيتلف عناصر أخرى، m إذا أثّر في الاستخدام أو احتاج إصلاحًا، l إذا كان تشطيبًا أو نظافة",
+ "obs": "الرصد: جملة أو جملتان تصفان ما يظهر بدقة: نوع العيب وموضعه في الصورة وامتداده",
+ "a": "الإجراء المطلوب: جملة موجزة تبدأ بمصدر، مثل: إزالة اللياسة المتضررة وإعادة تنفيذها بعد معالجة السبب.",
+ "d": [${count ? `وصف قصير لكل صورة بالترتيب، ${count} عناصر بالضبط` : ''}],
+ "ok": true أو false (false إذا لم يظهر في الصور عيب واضح ولم يكتب الفاحص ما يكفي),
+ "note": "ملاحظة قصيرة للفاحص إن لزم، وإلا نص فارغ"}`;
+  const aiRun = async () => {
+    const n = note, r = rep, btn = $('#ai'), msg = t => { if (note === n && $('#ai-msg')) { $('#ai-msg').textContent = t; $('#ai-msg').hidden = !t; } };
+    if (!ai || aiBusy) return; aiBusy = n; btn.disabled = true; btn.textContent = 'جارٍ قراءة الصورة…'; msg('');
+    try {
+      const blobs = aiImages ? (await Promise.all(n.photos.slice(0, 4).map(p => db.get('photos', p.id)))).filter(Boolean).map(b => new Blob([b], { type: 'image/jpeg' })) : [];
+      const o = await ai.json(aiPrompt(n, blobs.length), { images: blobs.length ? blobs : undefined, modelTier: 'default' });
+      const str = (x, m) => typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, m) : '';
+      if (!o || typeof o !== 'object' || (!o.ok && !str(o.t, 110))) throw { code: 'unclear', text: str(o?.note, 200) };
+      const before = { t: n.t, p: n.p, obs: n.obs, a: n.a, s: secName(n), d: n.photos.map(p => p.d) };
+      if (str(o.t, 110)) n.t = str(o.t, 110); if (PRI[o.p]) n.p = o.p; if (str(o.obs, 500)) n.obs = str(o.obs, 500); if (str(o.a, 350)) n.a = str(o.a, 350);
+      if (Array.isArray(o.d)) n.photos.slice(0, blobs.length).forEach((p, i) => { const d = str(o.d[i], 140); if (d && !p.d.trim()) p.d = d; });
+      const s = str(o.s, 40); if (s && options('section').includes(s)) { const keep = note; note = n; setSection(s); note = keep; }
+      touch(); aiBusy = null;
+      if (rep === r && note === n) { await draw(true); msg(str(o.note, 200) ? 'ملاحظة: ' + str(o.note, 200) : ''); }
+      toast('كُتبت التفاصيل، راجعها قبل الحفظ', () => { Object.assign(n, { t: before.t, p: before.p, obs: before.obs, a: before.a }); n.photos.forEach((p, i) => { if (i < before.d.length) p.d = before.d[i]; }); const keep = note; note = n; setSection(before.s); note = keep; touch(); if (note === n) draw(true); });
+    } catch (e) {
+      aiBusy = null; console.error(e);
+      if (e?.code === 'not_granted') { ai = null; if (note === n) draw(true); return; }
+      if (note === n && $('#ai')) { $('#ai').disabled = false; $('#ai').textContent = aiLabel(n); }
+      msg(e?.code === 'rate_limited' ? 'وصلت حد الاستخدام مؤقتًا. اكتب العيب بنفسك، أو حاول بعد قليل.' : e?.code === 'unclear' ? (e.text || 'لم يتضح عيب في الصورة. اكتب العيب باختصار ثم حاول مرة أخرى.') : 'تعذرت كتابة التفاصيل الآن. بياناتك كما هي؛ حاول مرة أخرى.');
+    }
+  };
+  const aiLabel = n => aiBusy === n ? 'جارٍ قراءة الصورة…' : n.photos.length && aiImages ? 'اكتب التفاصيل من الصورة' : 'صِغ العيب بأسلوب التقرير';
+  const aiHtml = n => ai && (n.photos.length && aiImages || n.t.trim()) ? `<div class="ai-box"><button type="button" id="ai" ${aiBusy ? 'disabled' : ''}>${aiLabel(n)}</button><p class="hint">${n.photos.length && aiImages ? 'تُرسل الصور وما كتبته إلى Claude ليكتب العنوان والرصد والإجراء، وتراجعها أنت.' : 'يُرسل ما كتبته إلى Claude ليصوغه، وتراجعه أنت.'}</p><p id="ai-msg" class="hint" role="status" hidden></p></div>` : '';
   const imgs = n => n === 2 ? 'صورتان' : n > 2 ? `${n} ${n % 100 >= 3 && n % 100 <= 10 ? 'صور' : 'صورة'}` : 'صورة واحدة';
 
   // ---------- التخزين على الجهاز ----------
@@ -153,7 +201,7 @@
     },
     info() {
       const v = rep.v, tel = 'type="tel" inputmode="tel" dir="ltr"';
-      return `<fieldset><legend>العقار</legend><div class="grid">${field('villa', 'رقم الفيلا', v.villa, { attr: 'dir="auto" maxlength="20"' })}${field('model', 'نموذج الفيلا', v.model, { attr: 'dir="auto" maxlength="30"' })}${field('project', 'المشروع أو الحي', v.project, { attr: 'maxlength="60"' })}${field('city', 'المدينة', v.city, { attr: 'maxlength="40"' })}${field('area', 'المساحة', v.area, { attr: 'maxlength="30" placeholder="مثال: 300 م²"' })}${field('plot', 'رقم القطعة', v.plot, { attr: 'dir="auto" maxlength="30"' })}${field('floors', 'عدد الأدوار', v.floors, { attr: 'maxlength="30"' })}${field('age', 'عمر المبنى', v.age, { attr: 'maxlength="30"' })}</div></fieldset>
+      return `<fieldset><legend>العقار</legend><div class="grid">${field('villa', 'رقم الفيلا', v.villa, { attr: 'dir="auto" maxlength="20"' })}${field('project', 'المشروع أو الحي', v.project, { cls: 'all', attr: 'maxlength="60"' })}${field('city', 'المدينة', v.city, { attr: 'maxlength="40"' })}</div></fieldset>
       <fieldset><legend>العميل</legend><div class="grid">${field('client', 'اسم العميل', v.client, { cls: 'all', attr: 'maxlength="70"' })}${field('phone', 'جوال العميل (اختياري)', v.phone, { cls: 'all', attr: tel })}</div></fieldset>
       <fieldset><legend>الفحص</legend><div class="grid">${field('date', 'تاريخ الفحص', v.date, { attr: 'type="date"' })}${field('number', 'رقم التقرير (اختياري)', v.number, { attr: 'dir="ltr" maxlength="30"' })}<div class="all"><span class="lab">أجهزة الفحص المستخدمة</span>${picker('devices')}</div></div></fieldset>
       <fieldset><legend>الفاحص</legend><p class="hint" style="margin-bottom:10px">تُحفظ هذه الخانات للتقرير التالي.</p><div class="grid">${field('inspector', 'اسم الفاحص', v.inspector, { cls: 'all', attr: 'maxlength="70"' })}${field('role', 'الصفة', v.role, { attr: 'maxlength="50"' })}${field('license', 'رقم الاعتماد', v.license, { attr: 'dir="ltr" maxlength="40"' })}${field('iphone', 'رقم التواصل', v.iphone, { cls: 'all', attr: tel })}<div class="all"><span class="lab">التوقيع أو الختم (اختياري)</span><div class="stamp">${rep.stamp ? `<img data-ph="${rep.stamp}" alt="التوقيع أو الختم"><button type="button" id="stamp-x">إزالة</button>` : '<button type="button" id="stamp">إضافة صورة</button>'}</div></div></div></fieldset>
@@ -173,6 +221,7 @@
       const desc = (p, i) => field('d-' + p.id, one ? 'وصف الصورة' : `وصف الصورة ${i + 1}`, p.d, { attr: `data-d="${p.id}" maxlength="140"` });
       return `${draft && q.length > 1 ? `<p class="count"><b>${q.indexOf(n) + 1}</b> من ${q.length} تنتظر التصنيف</p>` : ''}
       <div class="shots ${one ? 'one' : ''}">${n.photos.map((p, i) => `<div class="shot"><figure><button type="button" class="pic" data-mark="${p.id}" aria-label="تحديد موضع العيب على الصورة ${i + 1}"><img data-ph="${p.id}" width="${p.w}" height="${p.h}" style="width:auto;height:auto" alt="صورة ${i + 1}">${p.mark ? `<i class="box" style="${boxCss(p.mark)}"></i>` : ''}</button></figure>${one ? '' : desc(p, i)}<div class="row"><button type="button" data-mark="${p.id}">${p.mark ? 'تعديل الإطار' : 'حدّد مكان العيب'}</button>${i ? `<button type="button" data-first="${p.id}">جعلها الأولى</button>` : ''}${draft && one ? '' : `<button type="button" class="del" data-rmph="${p.id}">حذف</button>`}</div></div>`).join('')}</div>
+      ${aiHtml(n)}
       ${last ? `<button type="button" id="merge" class="merge">نفس العيب السابق: ${esc(last.t)}</button>` : ''}
       <div class="stack">
       <div>${field('t', 'ما العيب؟', n.t, { attr: 'maxlength="110" placeholder="اكتب العيب، مثال: بلاط مكسّر" enterkeyhint="done"' })}<div id="sug">${sugHtml()}</div></div>
@@ -248,13 +297,14 @@
     const b = e.target.closest('button,a'); if (!b) return; const d = b.dataset;
     if (b.id === 'new') {
       const me = await db.get('kv', 'me') || {};
-      rep = { id: uid(), created: Date.now(), updated: Date.now(), stamp: me.stamp || '', v: { villa: '', model: '', project: '', city: '', area: '', plot: '', floors: '', age: '', client: '', phone: '', date: today(), number: '', devices: [], otherDevices: '', inspector: '', role: 'فاحص مباني سكنية', license: '', iphone: '', decision: '', status: 'النسخة النهائية', summary: '' }, inbox: [], sections: [...Object.keys(SECTIONS), ...own.section].map(n => ({ id: uid(), name: n, items: [] })) };
+      rep = { id: uid(), created: Date.now(), updated: Date.now(), stamp: me.stamp || '', v: { villa: '', project: '', city: '', client: '', phone: '', date: today(), number: '', devices: [], otherDevices: '', inspector: '', role: 'فاحص مباني سكنية', license: '', iphone: '', decision: '', status: 'النسخة النهائية', summary: '' }, inbox: [], sections: [...Object.keys(SECTIONS), ...own.section].map(n => ({ id: uid(), name: n, items: [] })) };
       SELF.forEach(k => { if (me[k]) rep.v[k] = me[k]; }); if (me.otherDevices) { rep.v.otherDevices = me.otherDevices; adopt(rep); } sessionStorageSet('open', rep.id); touch(); navigator.storage?.persist?.().catch(() => {}); go('info');
     } else if (d.open) { rep = adopt(await db.get('reports', d.open)); result = null; sessionStorageSet('open', d.open); go(rep.v.villa ? 'notes' : 'info'); }
     else if (d.kill) { const r = await db.get('reports', d.kill); if (await ask(`حذف تقرير ${name(r)}؟`, 'تُحذف بياناته وصوره من هذا الجهاز، ولا يمكن استرجاعها.')) { await db.del('reports', d.kill); await sweep(); draw(true); } }
     else if (d.focus) { e.preventDefault(); location.hash = 'info'; setTimeout(() => document.getElementById(d.focus)?.focus(), 120); }
     else if (d.note) { e.preventDefault(); openNote(d.note); }
     else if (d.go) { if (d.go === 'issue' || d.go === 'notes') tidy(); go(d.go); }
+    else if (b.id === 'ai') aiRun();
     else if (b.id === 'n-cam' || b.id === 'n-gal') shoot(b.id === 'n-cam' ? '#cam' : '#gal');
     else if (b.id === 'n-text') openNote(newDraft([]).id);
     else if (b.id === 'sort') goNext(0);

@@ -68,6 +68,7 @@ legend,.sech{font:300 20px/1.4 Alexandria,Plex,sans-serif;padding:0;margin-botto
 .wait-box{background:#fbe9d2;padding:14px 16px;margin-bottom:24px}.wait-h{display:flex;align-items:center;justify-content:space-between;gap:12px}.wait-h h2{font-size:19px}.wait-h b{font-weight:600}
 .strip{display:flex;gap:8px;overflow-x:auto;margin-top:12px;padding:3px}.strip button{flex:none;width:76px;height:76px;padding:0;border:0;overflow:hidden;font-size:13px;line-height:1.3}.strip img{width:100%;height:100%;object-fit:cover;display:block}.strip i{font-style:normal}
 .count{margin-bottom:10px;color:var(--mute)}.count b{font-weight:600;color:var(--ink)}
+.ai-box{margin-bottom:18px}.ai-box button{width:100%;min-height:52px;background:var(--sand);border-color:var(--sand);color:#1b1714;font-weight:600}.ai-box button:disabled{opacity:.7}.ai-box .hint{margin-top:6px}#ai-msg{color:var(--ink)}
 .merge{width:100%;text-align:start;margin-bottom:14px;background:#fbe9d2;border-color:#e2c9a3;min-height:48px;line-height:1.45}
 .pri{display:grid;grid-template-columns:repeat(3,1fr)}
 .pri label{justify-content:center;padding-inline:6px}
