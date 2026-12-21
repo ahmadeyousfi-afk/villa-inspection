@@ -135,3 +135,7 @@ dialog p{margin:4px 0 14px;color:var(--mute)}
 #toast span{flex:1}#toast button{background:none;border-color:rgba(217,197,167,.6);color:var(--sand)}
 @media(max-width:340px){.grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.note,button,.chips label{transition:background .15s,border-color .15s}}
+
+.guest a{color:inherit}.guest{margin:18px 0 22px;padding:12px 14px;background:#efe6d6;border-radius:6px}
+#move-box{margin-top:14px}.steps{margin:0 0 14px;padding-inline-start:22px;line-height:1.9}.steps a{color:#d9c6a5}
+#move-img{display:block;width:100%;height:auto;border:1px solid #d9c6a5;border-radius:6px;-webkit-touch-callout:default}
