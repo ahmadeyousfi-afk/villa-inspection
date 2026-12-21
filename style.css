@@ -137,5 +137,6 @@ dialog p{margin:4px 0 14px;color:var(--mute)}
 @media(prefers-reduced-motion:no-preference){.note,button,.chips label{transition:background .15s,border-color .15s}}
 
 .guest a{color:inherit}.guest{margin:18px 0 22px;padding:12px 14px;background:#efe6d6;border-radius:6px}
-#move-box{margin-top:14px}.steps{margin:0 0 14px;padding-inline-start:22px;line-height:1.9}.steps a{color:#d9c6a5}
+#move-box{margin-top:14px}.steps{margin:0 0 14px;padding-inline-start:22px;line-height:1.9}.steps a{color:inherit}.done .steps a{color:#d9c6a5}
 #move-img{display:block;width:100%;height:auto;border:1px solid #d9c6a5;border-radius:6px;-webkit-touch-callout:default}
+a.main{display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;border-radius:4px;text-decoration:none}

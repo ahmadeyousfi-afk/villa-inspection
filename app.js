@@ -5,6 +5,7 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const PRI = { h: 'عالية', m: 'متوسطة', l: 'عادية' }, { plural, dateText } = buildReport;
   const inClaude = typeof window.claude?.use === 'function';
+  const LIVE = 'https://villa-inspection.villa-inspection-private.workers.dev/', closed = /(^|\.)github\.io$/.test(location.hostname); // الرابط القديم: تقاريره تفتح وتُنقل، ولا يبدأ فيه تقرير جديد
   let guest = false; // زائر رابط Claude: لا يستطيع حفظ الملفات منه
   const downloads = inClaude ? window.claude.use('downloads').catch(() => null) : null;
   // متاح داخل رابط Claude أو على الخادم الخاص؛ الرابط العام لا يملك وصولًا إلى نموذج ذكاء اصطناعي
@@ -250,9 +251,10 @@
   const V = {
     async home() {
       const list = (await db.all('reports')).sort((a, b) => b.updated - a.updated);
-      return `<section class="hero"><h2>صوّر العيب وصنّفه، واستلم التقرير جاهزًا</h2><p>${inClaude || $('meta[name=villa-ai]') ? 'تُحفظ البيانات والصور على هذا الجهاز. ولا يُرسل إلى Claude إلا العيب الذي تطلب كتابة تفاصيله.' + ($('meta[name=villa-count]') ? ' ويُحسب عدد تقاريرك الصادرة فقط، دون محتواها.' : '') : 'البيانات والصور تبقى على هذا الجهاز، ولا تُرسل إلى أي مكان.'}</p><button id="new" class="main" type="button">تقرير جديد</button></section>
-      ${guest ? `<p class="guest">هذا الرابط لا يسمح بحفظ ملف PDF. للتقارير الجديدة استخدم <a href="${PUBLIC}" target="_blank" rel="noopener">الرابط العام</a>، وتقاريرك هنا تنقلها من «إصدار التقرير».</p>` : ''}
-      <h2>التقارير المحفوظة</h2>${list.length ? `<ul class="list">${list.map(r => `<li><button class="go" type="button" data-open="${r.id}"><b>${esc(name(r))}</b><small>${esc([r.v.project, r.v.client, dateText(r.v.date)].filter(Boolean).join(' · ') || 'لم تُعبأ البيانات بعد')}</small><small>${[r.sections.some(s => s.items.length) ? plural(r.sections.reduce((a, s) => a + s.items.length, 0)) : 'دون عيوب', r.inbox?.length ? `تنتظر التصنيف: ${r.inbox.length}` : ''].filter(Boolean).join(' · ')}</small></button><button class="link del" type="button" data-kill="${r.id}" aria-label="حذف ${esc(name(r))}">حذف</button></li>`).join('')}</ul>` : '<p class="hint">لا توجد تقارير على هذا الجهاز بعد.</p>'}${inClaude ? '' : '<button type="button" id="bring" class="link">استيراد تقرير منقول</button>'}`;
+      return `<section class="hero"><h2>صوّر العيب وصنّفه، واستلم التقرير جاهزًا</h2><p>${inClaude || $('meta[name=villa-ai]') ? 'تُحفظ البيانات والصور على هذا الجهاز. ولا يُرسل إلى Claude إلا العيب الذي تطلب كتابة تفاصيله.' + ($('meta[name=villa-count]') ? ' ويُحسب عدد تقاريرك الصادرة فقط، دون محتواها.' : '') : 'البيانات والصور تبقى على هذا الجهاز، ولا تُرسل إلى أي مكان.'}</p>${closed ? `<a class="main" href="${LIVE}">افتح الرابط الجديد</a>` : '<button id="new" class="main" type="button">تقرير جديد</button>'}</section>
+      ${closed ? '<p class="guest">التقارير الجديدة على الرابط الجديد، برمز الدخول الذي وصلك. تقاريرك هنا محفوظة: افتح التقرير ثم «إصدار التقرير» لتحفظه أو تنقله.</p>' : ''}
+      ${guest ? `<p class="guest">هذا الرابط لا يسمح بحفظ ملف PDF. للتقارير الجديدة استخدم <a href="${LIVE}" target="_blank" rel="noopener">الرابط الخاص</a>، وتقاريرك هنا تنقلها من «إصدار التقرير».</p>` : ''}
+      <h2>التقارير المحفوظة</h2>${list.length ? `<ul class="list">${list.map(r => `<li><button class="go" type="button" data-open="${r.id}"><b>${esc(name(r))}</b><small>${esc([r.v.project, r.v.client, dateText(r.v.date)].filter(Boolean).join(' · ') || 'لم تُعبأ البيانات بعد')}</small><small>${[r.sections.some(s => s.items.length) ? plural(r.sections.reduce((a, s) => a + s.items.length, 0)) : 'دون عيوب', r.inbox?.length ? `تنتظر التصنيف: ${r.inbox.length}` : ''].filter(Boolean).join(' · ')}</small></button><button class="link del" type="button" data-kill="${r.id}" aria-label="حذف ${esc(name(r))}">حذف</button></li>`).join('')}</ul>` : '<p class="hint">لا توجد تقارير على هذا الجهاز بعد.</p>'}${inClaude || closed ? '' : '<button type="button" id="bring" class="link">استيراد تقرير منقول</button>'}`;
     },
     info() {
       const v = rep.v, tel = 'type="tel" inputmode="tel" dir="ltr"';
@@ -304,7 +306,7 @@
       <div class="stack"><div><span class="sech">قرار الفاحص</span><div style="height:10px"></div>${picker('decision')}</div>
       <div><span class="lab">نوع النسخة</span>${radio('status', [['النسخة النهائية', 'النسخة النهائية'], ['مسودة', 'مسودة']], v.status)}</div>
       ${field('summary', 'رأي الفاحص أو ملاحظة عامة (اختياري)', v.summary, { tag: 'textarea', attr: 'maxlength="700"' })}</div>
-      <div style="margin-top:26px"><button id="make" class="main make" type="button" ${busy ? 'disabled' : ''}>إصدار التقرير PDF</button><p class="hint" style="margin-top:8px">${all.length ? plural(all.length) : 'دون ملاحظات'}، وعدد الصور ${np}.</p><div id="out" aria-live="polite">${resultHtml()}</div></div>`;
+      <div style="margin-top:26px"><button id="make" class="main make" type="button" ${busy ? 'disabled' : ''}>إصدار التقرير PDF</button><p class="hint" style="margin-top:8px">${all.length ? plural(all.length) : 'دون ملاحظات'}، وعدد الصور ${np}.</p><div id="out" aria-live="polite">${resultHtml()}</div>${closed ? '<div id="move-box"><button type="button" id="move">انقل التقرير إلى الرابط الجديد</button></div>' : ''}</div>`;
     },
   };
   const boxCss = m => `left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%;height:${m.h * 100}%`;
@@ -416,7 +418,7 @@
     busy = false; if ($('#make')) { $('#make').disabled = false; $('#make').textContent = 'إصدار التقرير PDF'; }
   };
   // صفحات Claude لا تسمح للزائر بحفظ الملفات. ننقل التقرير بصورة PNG تحمل بياناته في مقطع خاص، يحفظها الزائر بضغطة مطوّلة
-  const PUBLIC = 'https://ahmadeyousfi-afk.github.io/villa-inspection/', TAG = 'viLa', enc = new TextEncoder(), dec = new TextDecoder();
+  const TAG = 'viLa', enc = new TextEncoder(), dec = new TextDecoder();
   const crcOf = parts => { if (!crcOf.t) crcOf.t = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n; }); let c = -1; for (const p of parts) for (let i = 0; i < p.length; i++) c = crcOf.t[(c ^ p[i]) & 255] ^ c >>> 8; return (c ^ -1) >>> 0; };
   const u32 = n => new Uint8Array([n >>> 24, n >>> 16, n >>> 8, n]);
   const packReport = async r => {
@@ -446,7 +448,7 @@
   const move = async () => {
     const box = $('#move-box'), r = JSON.parse(JSON.stringify(rep)); await flush(); box.innerHTML = '<p>جارٍ تجهيز التقرير للنقل…</p>';
     try { const f = await packReport(r); URL.revokeObjectURL(moveUrl); moveUrl = URL.createObjectURL(f); if (!$('#move-box')) return;
-      $('#move-box').innerHTML = `<ol class="steps"><li>اضغط الصورة مطوّلًا، ثم اختر «تنزيل الصورة».</li><li><a href="${PUBLIC}" target="_blank" rel="noopener">افتح الرابط العام</a></li><li>اضغط هناك «استيراد تقرير منقول» واختر الصورة من مجلد التنزيلات.</li></ol><img id="move-img" src="${moveUrl}" alt="صورة نقل التقرير">`; $('#move-img').scrollIntoView({ block: 'center' }); }
+      $('#move-box').innerHTML = `<ol class="steps"><li>اضغط الصورة مطوّلًا، ثم اختر «تنزيل الصورة».</li><li><a href="${LIVE}" target="_blank" rel="noopener">افتح الرابط الخاص</a> واكتب رمز الدخول.</li><li>اضغط هناك «استيراد تقرير منقول» واختر الصورة من مجلد التنزيلات.</li></ol><img id="move-img" src="${moveUrl}" alt="صورة نقل التقرير">`; $('#move-img').scrollIntoView({ block: 'center' }); }
     catch (e) { console.error(e); if ($('#move-box')) $('#move-box').innerHTML = '<p>تعذر تجهيز النقل. بياناتك محفوظة؛ حاول مرة أخرى.</p>'; }
   };
   const bring = () => { const i = Object.assign(document.createElement('input'), { type: 'file', id: 'bring-file', hidden: true }); $('#bring-file')?.remove(); document.body.append(i); i.onchange = async () => { const f = i.files[0]; i.remove(); if (!f) return; warn(''); $('#saved').textContent = 'جارٍ الاستيراد…'; try { rep = await unpack(f); note = null; result = null; sessionStorageSet('open', rep.id); $('#saved').textContent = 'حُفظ على الجهاز'; go('notes'); } catch (e) { console.error(e); $('#saved').textContent = ''; warn('هذه ليست صورة نقل صالحة. نزّل الصورة نفسها من الرابط السابق، دون لقطة شاشة أو إرسالها في واتساب.'); } }; i.click(); };
@@ -463,7 +465,7 @@
     const msg = t => { const m = $('#save-msg'); if (m) m.textContent = t; }, r = result;
     if (!inClaude) { const u = URL.createObjectURL(r.blob), a = Object.assign(document.createElement('a'), { href: u, download: r.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); return msg('ستجد الملف في مجلد التنزيلات.'); }
     msg('جارٍ تجهيز الحفظ…'); const d = await Promise.race([downloads, new Promise(x => setTimeout(x, 12000, null))]);
-    if (!d) { msg('صفحات Claude لا تسمح بحفظ الملف من هذا الرابط. انقل التقرير إلى الرابط العام واحفظه منه.'); if (!$('#move')) $('#save-msg')?.insertAdjacentHTML('afterend', '<div id="move-box"><button type="button" id="move" class="main">انقل التقرير</button></div>'); return; }
+    if (!d) { msg('صفحات Claude لا تسمح بحفظ الملف من هذا الرابط. انقل التقرير إلى الرابط الخاص واحفظه منه.'); if (!$('#move')) $('#save-msg')?.insertAdjacentHTML('afterend', '<div id="move-box"><button type="button" id="move" class="main">انقل التقرير</button></div>'); return; }
     try { await d.save({ filename: r.name, data: r.blob }); msg('حُفظ الملف.'); } catch (e) { console.error(e); msg('لم يُحفظ الملف. اضغط «حفظ الملف» ووافق على التنزيل.'); }
   };
 
