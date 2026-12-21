@@ -343,7 +343,7 @@ window.buildReport = (() => {
     let q = Math.max(...colY) + 5;
     if (!limHere) { if (q + limH > (q + limH + 8 > 232 ? 274 : 232)) { newPage(); fp = pg; q = 24; } drawLimits(fp, q); q += limH + 8; }
     late.forEach(f => f()); pages.splice(2, 0, ...info);
-    if (q > 236) { newPage(); fp = pg; q = 24; } else if (all.length) q = Math.max(q, 228);
+    if (q > 243) { newPage(); fp = pg; q = 24; } else if (all.length) q = Math.max(q, 228);
     line(fp, M, R, q, C.ink, .3); write(fp, 'اعتماد الفاحص', 'D', 15, R, q + 9);
     [['الاسم', v.inspector], ['رقم الاعتماد', v.license, 'ltr'], ['التاريخ', dateText(v.date)]].filter(x => x[1]).forEach(([k, x, base], i) => { write(fp, k, 'N', 10.5, R, q + 18 + i * 7, { color: C.mute }); write(fp, x, 'B', 10.5, R - 32, q + 18 + i * 7, { base }); });
     if (stamp) { const k = Math.min(60 / stamp.w, 36 / stamp.h); rect(fp, M, q + 4, stamp.w * k, stamp.h * k, C.white); image(fp, stamp, M, q + 4, stamp.w * k, stamp.h * k); }
