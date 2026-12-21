@@ -12,7 +12,7 @@
   if (inClaude) window.claude.use('sample').then(async s => { if (!s) return; try { aiImages = !!(await s.limits())?.images; } catch { aiImages = false; } ai = (d, images) => s.json(villaPrompt(d), { images: images.length ? images : undefined, modelTier: 'default' }); if (shown === 'note') draw(true); }).catch(() => {});
   else if ($('meta[name=villa-ai]')) {
     const b64 = b => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.slice(f.result.indexOf(',') + 1)); f.onerror = () => no(f.error); f.readAsDataURL(b); });
-    aiImages = true; ai = async (d, images) => { const r = await fetch('api/analyze', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...d, images: await Promise.all(images.map(b64)) }) }), o = await r.json().catch(() => ({})); if (!r.ok) throw { code: o.code || 'failed' }; return o.result; };
+    aiImages = true; ai = async (d, images) => { const r = await fetch('api/analyze', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...d, rid: rep?.id, images: await Promise.all(images.map(b64)) }) }), o = await r.json().catch(() => ({})); if (!r.ok) throw { code: o.code || 'failed' }; return o.result; };
   }
 
   // أقسام التقرير، ولكل قسم ملاحظات جاهزة: العنوان، الإجراء، الأولوية
@@ -138,7 +138,7 @@
   const pills = (k, opts, curr) => `<div class="chips" role="group">${opts.map(t => { const b = `<button type="button" class="pill" data-pill="${k}" data-v="${esc(t)}" aria-pressed="${t === curr}">${esc(t)}</button>`; const mine = OWN[k] && own[k].includes(t) && !(k === 'section' && rep.sections.some(s => s.name === t && s.items.length)); return mine ? `<span class="own">${b}<button type="button" data-rmown="${k}" data-t="${esc(t)}" aria-label="حذف ${esc(t)}">حذف</button></span>` : b; }).join('')}</div>`;
   const secHtml = () => pills('section', options('section'), secName(note));
   const remember = n => { const t = n.t.trim(); if (!t || POOL.some(x => x.t === t)) return; own.defects = [{ t, s: secName(n), a: n.a.trim(), p: n.p }, ...own.defects.filter(x => x.t !== t)].slice(0, 60); saveOwn(); };
-  const aiData = (n, count) => ({ count, t: n.t.trim(), s: secName(n), place: placeOf(n), p: n.p, a: n.a.trim(), obs: n.obs.trim(), reading: [n.tool, n.reading].filter(x => x?.trim()).join(': '), sections: options('section') });
+  const aiData = (n, count) => ({ count, t: n.t.trim(), s: secName(n), place: placeOf(n), p: n.pick ? n.p : '', a: n.a.trim(), obs: n.obs.trim(), reading: [n.tool, n.reading].filter(x => x?.trim()).join(': '), sections: options('section') });
   const aiRun = async () => {
     const n = note, r = rep, btn = $('#ai'), msg = t => { if (note === n && $('#ai-msg')) { $('#ai-msg').textContent = t; $('#ai-msg').hidden = !t; } };
     if (!ai || aiBusy) return; aiBusy = n; btn.disabled = true; btn.textContent = 'جارٍ قراءة الصورة…'; msg('');
@@ -148,7 +148,7 @@
       const str = (x, m) => typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, m) : '';
       if (!o || typeof o !== 'object' || (!o.ok && !str(o.t, 110))) throw { code: 'unclear', text: str(o?.note, 200) };
       const before = { t: n.t, p: n.p, obs: n.obs, a: n.a, s: secName(n), d: n.photos.map(p => p.d) };
-      if (str(o.t, 110)) n.t = str(o.t, 110); if (PRI[o.p]) n.p = o.p; if (str(o.obs, 500)) n.obs = str(o.obs, 500); if (str(o.a, 350)) n.a = str(o.a, 350);
+      if (str(o.t, 110)) n.t = str(o.t, 110); if (PRI[o.p] && !n.pick) n.p = o.p; /* أولوية اختارها الفاحص لا تتغير */ if (str(o.obs, 500)) n.obs = str(o.obs, 500); if (str(o.a, 350)) n.a = str(o.a, 350);
       if (Array.isArray(o.d)) n.photos.slice(0, blobs.length).forEach((p, i) => { const d = str(o.d[i], 140); if (d && !p.d.trim()) p.d = d; });
       const s = str(o.s, 40); if (s && options('section').includes(s) && (!secName(n) || n.auto)) { // قسم اختاره الفاحص لا يتغير
         const keep = note; note = n; setSection(s); note = keep; }
@@ -250,7 +250,7 @@
   const V = {
     async home() {
       const list = (await db.all('reports')).sort((a, b) => b.updated - a.updated);
-      return `<section class="hero"><h2>صوّر العيب وصنّفه، واستلم التقرير جاهزًا</h2><p>${inClaude || $('meta[name=villa-ai]') ? 'تُحفظ البيانات والصور على هذا الجهاز. ولا يُرسل إلى Claude إلا العيب الذي تطلب كتابة تفاصيله.' : 'البيانات والصور تبقى على هذا الجهاز، ولا تُرسل إلى أي مكان.'}</p><button id="new" class="main" type="button">تقرير جديد</button></section>
+      return `<section class="hero"><h2>صوّر العيب وصنّفه، واستلم التقرير جاهزًا</h2><p>${inClaude || $('meta[name=villa-ai]') ? 'تُحفظ البيانات والصور على هذا الجهاز. ولا يُرسل إلى Claude إلا العيب الذي تطلب كتابة تفاصيله.' + ($('meta[name=villa-count]') ? ' ويُحسب عدد تقاريرك الصادرة فقط، دون محتواها.' : '') : 'البيانات والصور تبقى على هذا الجهاز، ولا تُرسل إلى أي مكان.'}</p><button id="new" class="main" type="button">تقرير جديد</button></section>
       ${guest ? `<p class="guest">هذا الرابط لا يسمح بحفظ ملف PDF. للتقارير الجديدة استخدم <a href="${PUBLIC}" target="_blank" rel="noopener">الرابط العام</a>، وتقاريرك هنا تنقلها من «إصدار التقرير».</p>` : ''}
       <h2>التقارير المحفوظة</h2>${list.length ? `<ul class="list">${list.map(r => `<li><button class="go" type="button" data-open="${r.id}"><b>${esc(name(r))}</b><small>${esc([r.v.project, r.v.client, dateText(r.v.date)].filter(Boolean).join(' · ') || 'لم تُعبأ البيانات بعد')}</small><small>${[r.sections.some(s => s.items.length) ? plural(r.sections.reduce((a, s) => a + s.items.length, 0)) : 'دون عيوب', r.inbox?.length ? `تنتظر التصنيف: ${r.inbox.length}` : ''].filter(Boolean).join(' · ')}</small></button><button class="link del" type="button" data-kill="${r.id}" aria-label="حذف ${esc(name(r))}">حذف</button></li>`).join('')}</ul>` : '<p class="hint">لا توجد تقارير على هذا الجهاز بعد.</p>'}${inClaude ? '' : '<button type="button" id="bring" class="link">استيراد تقرير منقول</button>'}`;
     },
@@ -345,7 +345,7 @@
     const t = e.target, k = t.dataset.k;
     if (t.dataset.d) note.photos.find(p => p.id === t.dataset.d).d = t.value;
     else if (t.dataset.dev) select('devices', t.dataset.dev, t.checked);
-    else if (k) { (shown === 'note' ? note : rep.v)[k] = t.value; if (k === 'villa') $('#title').textContent = name(rep); if (k === 't' && shown === 'note') { if (isDraft(note) && (!note.s || note.auto)) setSection(guess(t.value), true); refresh(); } }
+    else if (k) { (shown === 'note' ? note : rep.v)[k] = t.value; if (k === 'p' && shown === 'note') note.pick = true; if (k === 'villa') $('#title').textContent = name(rep); if (k === 't' && shown === 'note') { if (isDraft(note) && (!note.s || note.auto)) setSection(guess(t.value), true); refresh(); } }
     else return;
     const had = result; touch(); if (had && shown === 'issue') $('#out').innerHTML = '';
   });
@@ -411,7 +411,7 @@
   // ---------- إصدار التقرير ----------
   const make = async () => {
     if (busy) return; busy = true; const typed = $('#own-decision')?.value.trim(); commitOwn(); if (typed) await draw(true); tidy(); await flush(); const btn = $('#make'), out = $('#out'), r = JSON.parse(JSON.stringify(rep)); r.sections.forEach(s => s.items.forEach(n => { n.place = placeOf(n); })); btn.disabled = true; btn.textContent = 'جارٍ إعداد التقرير…'; out.innerHTML = '<progress id="pg" max="1" value="0"></progress>';
-    try { const res = await buildReport(r, id => db.get('photos', id), (a, b) => { const p = $('#pg'); if (p) { p.max = b; p.value = a; } }); if (rep?.id === r.id) result = res; if ($('#out')) $('#out').innerHTML = resultHtml(); $('.done')?.scrollIntoView({ block: 'center' }); }
+    try { const res = await buildReport(r, id => db.get('photos', id), (a, b) => { const p = $('#pg'); if (p) { p.max = b; p.value = a; } }); if (rep?.id === r.id) result = res; report({ id: r.id, n: r.sections.reduce((n, s) => n + s.items.length, 0), t: Date.now() }); if ($('#out')) $('#out').innerHTML = resultHtml(); $('.done')?.scrollIntoView({ block: 'center' }); }
     catch (e) { console.error(e); if ($('#out')) $('#out').innerHTML = `<p class="err">تعذر إعداد التقرير. ${navigator.onLine ? 'بياناتك محفوظة؛ أعد تحميل الصفحة ثم حاول مرة أخرى.' : 'الجهاز غير متصل بالإنترنت، وبياناتك محفوظة. حاول عند عودة الاتصال.'}<br><small dir="ltr">${esc(e?.message)}</small></p>`; }
     busy = false; if ($('#make')) { $('#make').disabled = false; $('#make').textContent = 'إصدار التقرير PDF'; }
   };
@@ -451,6 +451,14 @@
   };
   const bring = () => { const i = Object.assign(document.createElement('input'), { type: 'file', id: 'bring-file', hidden: true }); $('#bring-file')?.remove(); document.body.append(i); i.onchange = async () => { const f = i.files[0]; i.remove(); if (!f) return; warn(''); $('#saved').textContent = 'جارٍ الاستيراد…'; try { rep = await unpack(f); note = null; result = null; sessionStorageSet('open', rep.id); $('#saved').textContent = 'حُفظ على الجهاز'; go('notes'); } catch (e) { console.error(e); $('#saved').textContent = ''; warn('هذه ليست صورة نقل صالحة. نزّل الصورة نفسها من الرابط السابق، دون لقطة شاشة أو إرسالها في واتساب.'); } }; i.click(); };
   if (inClaude) downloads.then(d => { guest = !d; if (guest && shown === 'home') draw(true); });
+  // الرابط الخاص: يُبلَّغ الخادم بصدور التقرير (رقم عشوائي وعدد العيوب فقط). ينتظر في الجهاز إن انقطع الإنترنت
+  const counted = !!$('meta[name=villa-count]');
+  let sending = Promise.resolve();
+  const report = add => { if (counted) sending = sending.then(async () => {
+    const q = (await db.get('kv', 'issued')) || []; if (add) { const i = q.findIndex(x => x.id === add.id); if (i >= 0) q.splice(i, 1); q.push(add); await db.put('kv', 'issued', q); }
+    while (q.length) { const r = await fetch('api/issued', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(q[0]) }); if (!r.ok && r.status !== 400) return; q.shift(); await db.put('kv', 'issued', q); }
+  }).catch(() => {}); };
+  addEventListener('online', () => report());
   const save = async () => {
     const msg = t => { const m = $('#save-msg'); if (m) m.textContent = t; }, r = result;
     if (!inClaude) { const u = URL.createObjectURL(r.blob), a = Object.assign(document.createElement('a'), { href: u, download: r.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); return msg('ستجد الملف في مجلد التنزيلات.'); }
@@ -468,7 +476,7 @@
     try { const o = await db.get('kv', 'own'); if (o) for (const k in own) own[k] = o[k] || []; } catch { /* تبقى الخيارات الأساسية */ }
     if (last) { rep = await db.get('reports', last) || null; if (rep) adopt(rep); if (rep && ln) note = everything().find(n => n.id === ln) || null; }
     else await sweep().catch(() => {});
-    await draw(); buildReport.load().catch(() => {});
+    await draw(); report(); buildReport.load().catch(() => {});
     if (!inClaude && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   })();
 }

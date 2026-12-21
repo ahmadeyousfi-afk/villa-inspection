@@ -4,10 +4,10 @@ const FILES = ['./', 'style.css', 'app.js', 'prompt.js', 'report.js', 'manifest.
 addEventListener('install', e => { skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 addEventListener('activate', e => e.waitUntil(clients.claim()));
 addEventListener('fetch', e => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin || /\/(api\/|hisab)/.test(e.request.url)) return;
   e.respondWith((async () => {
     const c = await caches.open(CACHE), hit = await c.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; });
+    const net = fetch(e.request).then(r => { if (r.ok && !r.headers.get('x-login')) c.put(e.request, r.clone()); return r; });
     if (!hit) return net;
     return Promise.race([net.catch(() => hit), new Promise(r => setTimeout(r, 3000, hit))]);
   })());
